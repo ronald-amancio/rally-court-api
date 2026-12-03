@@ -1,0 +1,434 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum CourtType {
+  PICKLEBALL
+  BADMINTON
+  TENNIS
+  BASKETBALL
+}
+
+enum CourtStatus {
+  AVAILABLE
+  MAINTENANCE
+  INACTIVE
+}
+
+enum ReservationStatus {
+  DRAFT
+  AWAITING_PAYMENT
+  PAYMENT_PROCESSING
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLATION_REQUESTED
+  CANCELLED
+  REFUND_PENDING
+  REFUNDED
+  FAILED
+  EXPIRED
+  NO_SHOW
+}
+
+enum PaymentStatus {
+  CREATED
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  REFUND_PENDING
+  PARTIALLY_REFUNDED
+  REFUNDED
+  REQUIRES_REVIEW
+}
+
+enum ProductStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum SaleStatus {
+  PENDING_PAYMENT
+  COMPLETED
+  PAYMENT_FAILED
+  VOIDED
+}
+
+model User {
+  id            String       @id @default(cuid())
+  email         String       @unique
+  passwordHash  String?
+  displayName   String
+  status        UserStatus   @default(PENDING_VERIFICATION)
+  emailVerified DateTime?
+  creditBalanceMinor Int       @default(0)
+  loyaltyPoints Int            @default(0)
+  profile       CustomerProfile?
+  roles         UserRole[]
+  reservations  Reservation[]
+  sales         Sale[]
+  sessions      Session[]
+  passwordResetTokens PasswordResetToken[]
+  emailVerificationCodes EmailVerificationCode[]
+  creditTransactions AccountCreditTransaction[]
+  pointTransactions  LoyaltyPointTransaction[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+model EmailVerificationCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  attempts  Int       @default(0)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  @@index([userId, expiresAt])
+}
+
+model UserInvitation {
+  id          String    @id @default(cuid())
+  email       String
+  displayName String
+  roleName    String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  invitedById String
+  createdAt   DateTime  @default(now())
+  @@index([email, expiresAt])
+}
+
+model Session {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  rememberMe Boolean   @default(false)
+  expiresAt  DateTime
+  lastSeenAt DateTime  @default(now())
+  revokedAt  DateTime?
+  userAgent  String?
+  ipAddress  String?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  @@index([userId, expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  @@index([userId, expiresAt])
+}
+
+model CustomerProfile {
+  id                 String  @id @default(cuid())
+  userId             String  @unique
+  user               User    @relation(fields: [userId], references: [id])
+  phone              String?
+  preferredSports    String[]
+  skillLevel         String?
+  classification     String  @default("NEW")
+  marketingConsent   Boolean @default(false)
+  themePreferences   Json?
+  internalNotes      String?
+  avatarUrl          String?
+  address            String?
+  bio                String?
+  birthDate           DateTime?
+}
+
+model Role {
+  id          String       @id @default(cuid())
+  name        String       @unique
+  description String?
+  users       UserRole[]
+}
+
+model UserRole {
+  userId String
+  roleId String
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  @@id([userId, roleId])
+}
+
+model Court {
+  id                  String      @id @default(cuid())
+  name                String
+  type                CourtType
+  description         String?
+  location            String?
+  capacity            Int?
+  baseRateMinor       Int
+  slotMinutes         Int         @default(60)
+  minimumMinutes      Int         @default(60)
+  maximumMinutes      Int         @default(240)
+  status              CourtStatus @default(AVAILABLE)
+  amenities           String[]
+  imageUrl             String?
+  reservations        Reservation[]
+  reservationCourts   ReservationCourt[]
+  availability        CourtAvailability[]
+  closures            CourtClosure[]
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+}
+
+model Product {
+  id             String        @id @default(cuid())
+  name           String
+  category       String
+  sku            String        @unique
+  barcode        String?       @unique
+  priceMinor     Int
+  costPriceMinor Int           @default(0)
+  stockQuantity  Int           @default(0)
+  reorderLevel   Int           @default(10)
+  status         ProductStatus @default(ACTIVE)
+  description    String?
+  imageUrl       String?
+  saleItems      SaleItem[]
+  reservationItems ReservationItem[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  @@index([status, category])
+}
+
+model Sale {
+  id            String     @id @default(cuid())
+  invoiceNumber String     @unique
+  customerId    String?
+  customerName  String?
+  paymentMethod String
+  totalMinor    Int
+  status        SaleStatus @default(PENDING_PAYMENT)
+  pointsAwardedAt DateTime?
+  customer      User?      @relation(fields: [customerId], references: [id])
+  items         SaleItem[]
+  payments      Payment[]
+  createdAt     DateTime   @default(now())
+  @@index([createdAt, status])
+}
+
+model SaleItem {
+  id             String  @id @default(cuid())
+  saleId         String
+  productId      String
+  quantity       Int
+  unitPriceMinor Int
+  lineTotalMinor Int
+  sale           Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product        Product @relation(fields: [productId], references: [id])
+  @@index([saleId])
+  @@index([productId])
+}
+
+model Reservation {
+  id               String            @id @default(cuid())
+  reference        String            @unique
+  userId           String
+  courtId          String
+  startsAt         DateTime
+  endsAt           DateTime
+  status           ReservationStatus @default(DRAFT)
+  subtotalMinor    Int
+  discountMinor    Int               @default(0)
+  totalMinor       Int
+  currency         String            @default("PHP")
+  holdExpiresAt    DateTime?
+  stockCommittedAt DateTime?
+  creditRefundedAt DateTime?
+  pointsAwardedAt  DateTime?
+  user             User              @relation(fields: [userId], references: [id])
+  court            Court             @relation(fields: [courtId], references: [id])
+  payments         Payment[]
+  items            ReservationItem[]
+  courts           ReservationCourt[]
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  @@index([courtId, startsAt, endsAt])
+  @@index([userId, status])
+}
+
+model AccountCreditTransaction {
+  id            String   @id @default(cuid())
+  userId        String
+  reservationId String?
+  saleId        String?
+  amountMinor   Int
+  type          String
+  description   String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+  @@index([userId, createdAt])
+  @@index([reservationId])
+}
+
+model LoyaltyPointTransaction {
+  id            String   @id @default(cuid())
+  userId        String
+  reservationId String?
+  saleId        String?
+  points        Int
+  type          String
+  description   String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+  @@index([userId, createdAt])
+  @@index([reservationId])
+}
+
+model ReservationCourt {
+  id             String      @id @default(cuid())
+  reservationId  String
+  courtId        String
+  unitRateMinor  Int
+  lineTotalMinor Int
+  reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  court          Court       @relation(fields: [courtId], references: [id])
+  createdAt      DateTime    @default(now())
+  @@unique([reservationId, courtId])
+  @@index([courtId, reservationId])
+}
+
+model GlobalSetting {
+  id               String   @id @default("global")
+  countryCode      String   @default("PH")
+  subdivisionCode  String?
+  timezone         String   @default("Asia/Manila")
+  holidaySyncYear  Int?
+  updatedAt        DateTime @updatedAt
+}
+
+model Holiday {
+  id                String   @id @default(cuid())
+  externalKey       String   @unique
+  countryCode       String
+  subdivisionCode   String?
+  date              DateTime
+  localName         String
+  name              String
+  global            Boolean  @default(true)
+  holidayTypes      String[]
+  classification    String   @default("PUBLIC_HOLIDAY")
+  closed            Boolean  @default(false)
+  adminManaged      Boolean  @default(false)
+  source            String   @default("NAGER_DATE")
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  @@index([countryCode, date])
+}
+
+model ReservationItem {
+  id             String      @id @default(cuid())
+  reservationId  String
+  productId      String
+  quantity       Int
+  unitPriceMinor Int
+  lineTotalMinor Int
+  preparedAt     DateTime?
+  releasedAt     DateTime?
+  reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  product        Product     @relation(fields: [productId], references: [id])
+  @@index([reservationId])
+  @@index([productId])
+}
+
+model Payment {
+  id                 String        @id @default(cuid())
+  reservationId      String?
+  saleId             String?
+  provider           String
+  providerReference  String?       @unique
+  idempotencyKey     String        @unique
+  amountMinor        Int
+  currency           String        @default("PHP")
+  status             PaymentStatus @default(CREATED)
+  metadata           Json?
+  reservation        Reservation?  @relation(fields: [reservationId], references: [id])
+  sale               Sale?         @relation(fields: [saleId], references: [id])
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  @@index([saleId, status])
+}
+
+model Promotion {
+  id              String   @id @default(cuid())
+  name            String
+  code            String   @unique
+  discountPercent Int
+  validFrom       DateTime
+  validUntil      DateTime
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  @@index([active, validFrom, validUntil])
+}
+
+model CourtAvailability {
+  id        String  @id @default(cuid())
+  courtId   String
+  dayOfWeek Int
+  openTime  String
+  closeTime String
+  active    Boolean @default(true)
+  court     Court   @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  @@unique([courtId, dayOfWeek])
+}
+
+model CourtClosure {
+  id        String   @id @default(cuid())
+  courtId   String
+  startsAt  DateTime
+  endsAt    DateTime
+  reason    String
+  court     Court    @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@index([courtId, startsAt, endsAt])
+}
+
+model OutboxEvent {
+  id          String    @id @default(cuid())
+  topic       String
+  aggregateId String
+  payload     Json
+  attempts    Int       @default(0)
+  availableAt DateTime  @default(now())
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+  @@index([processedAt, availableAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  @@index([entityType, entityId])
+}
+
