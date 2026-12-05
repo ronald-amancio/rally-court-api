@@ -259,6 +259,12 @@ model Reservation {
   holdExpiresAt    DateTime?
   stockCommittedAt DateTime?
   creditRefundedAt DateTime?
+  cancelledAt     DateTime?
+  cancelledById   String?
+  cancellationDeductionMinor Int @default(0)
+  cancellationCreditMinor    Int @default(0)
+  reminderDayBeforeSentAt    DateTime?
+  reminderTwoHoursSentAt     DateTime?
   pointsAwardedAt  DateTime?
   user             User              @relation(fields: [userId], references: [id])
   court            Court             @relation(fields: [courtId], references: [id])
@@ -318,6 +324,8 @@ model GlobalSetting {
   subdivisionCode  String?
   timezone         String   @default("Asia/Manila")
   holidaySyncYear  Int?
+  reservationChangeCutoffMinutes Int @default(60)
+  cancellationDeductionPercent  Int @default(5)
   updatedAt        DateTime @updatedAt
 }
 
@@ -431,4 +439,3 @@ model AuditLog {
   createdAt  DateTime @default(now())
   @@index([entityType, entityId])
 }
-

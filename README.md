@@ -1,5 +1,17 @@
 # Rally Court API
 
+## Reservation lifecycle
+
+Reservation changes and cancellations are server-authoritative. Customers may act before the configured cutoff (60 minutes by default). Cancellation retains the reservation record, deducts the configured percentage (5% by default), and credits the remainder of successful payments to the customer account. Reusable backend templates send create/update/cancel emails and reminder scans run every 15 minutes.
+
+After pulling this database-model update, run:
+
+```bash
+npm install
+npm run prisma:generate
+npx prisma db push
+```
+
 Standalone Node.js/Express + TypeScript API with Prisma and PostgreSQL.
 
 ## Database
